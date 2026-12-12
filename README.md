@@ -1,61 +1,63 @@
 # FinAlly — AI Trading Workstation
 
-A visually stunning AI-powered trading workstation that streams live market data, simulates portfolio trading, and integrates an LLM chat assistant that can analyze positions and execute trades via natural language.
-
-Built entirely by coding agents as a capstone project for an agentic AI coding course.
+An AI-powered trading terminal: live streaming prices, a simulated $10k portfolio, and an LLM chat assistant that analyzes positions and executes trades in natural language. Built by coding agents as the capstone of an agentic AI coding course.
 
 ## Features
 
-- **Live price streaming** via SSE with green/red flash animations
-- **Simulated portfolio** — $10k virtual cash, market orders, instant fills
-- **Portfolio visualizations** — heatmap (treemap), P&L chart, positions table
-- **AI chat assistant** — analyzes holdings, suggests and auto-executes trades
-- **Watchlist management** — track tickers manually or via AI
-- **Dark terminal aesthetic** — Bloomberg-inspired, data-dense layout
+- Live prices over SSE with green/red flash animations and sparklines
+- Market orders with instant fills, positions table, portfolio heatmap and P&L chart
+- AI chat that can trade and manage the watchlist for you
+- Dark, data-dense, Bloomberg-style UI
 
-## Architecture
+## Stack
 
-Single Docker container serving everything on port 8000:
+One Docker container on port 8000:
 
-- **Frontend**: Next.js (static export) with TypeScript and Tailwind CSS
-- **Backend**: FastAPI (Python/uv) with SSE streaming
-- **Database**: SQLite with lazy initialization
-- **AI**: LiteLLM → OpenRouter (Cerebras inference) with structured outputs
-- **Market data**: Built-in GBM simulator (default) or Massive API (optional)
+- **Frontend**: Next.js static export (TypeScript, Tailwind, Lightweight Charts)
+- **Backend**: FastAPI managed with `uv`, SQLite at `db/finally.db`
+- **AI**: LiteLLM → OpenRouter (`gpt-oss-120b` on Cerebras) with structured outputs
+- **Market data**: GBM simulator by default, Massive (Polygon.io) API if a key is set
 
 ## Quick Start
 
 ```bash
-# Clone and configure
-cp .env.example .env
-# Add your OPENROUTER_API_KEY to .env
-
-# Run with Docker
-docker build -t finally .
-docker run -v finally-data:/app/db -p 8000:8000 --env-file .env finally
-
-# Open http://localhost:8000
+cp .env.example .env          # add your OPENROUTER_API_KEY
+./scripts/start_mac.sh        # Windows: scripts/start_windows.ps1
+# open http://localhost:8000
+./scripts/stop_mac.sh         # data persists in the finally-data volume
 ```
 
 ## Environment Variables
 
 | Variable | Required | Description |
 |---|---|---|
-| `OPENROUTER_API_KEY` | Yes | OpenRouter API key for AI chat |
-| `MASSIVE_API_KEY` | No | Massive (Polygon.io) key for real market data; omit to use simulator |
-| `LLM_MOCK` | No | Set `true` for deterministic mock LLM responses (testing) |
+| `OPENROUTER_API_KEY` | For chat | LLM access; the app runs without it, only chat fails |
+| `MASSIVE_API_KEY` | No | Real market data; omit to use the simulator |
+| `LLM_MOCK` | No | `true` for deterministic mock chat responses (tests) |
+| `DB_PATH` | No | SQLite path; defaults to `db/finally.db` |
 
-## Project Structure
+## Development
+
+```bash
+cd backend && uv sync --extra dev && uv run pytest
+```
+
+E2E tests live in `test/` (Playwright, run from the host with `LLM_MOCK=true`).
+
+## Project Layout
 
 ```
-finally/
-├── frontend/    # Next.js static export
-├── backend/     # FastAPI uv project
-├── planning/    # Project documentation and agent contracts
-├── test/        # Playwright E2E tests
-├── db/          # SQLite volume mount (runtime)
-└── scripts/     # Start/stop helpers
+frontend/   Next.js app
+backend/    FastAPI app, market data, DB schema
+planning/   Spec (PLAN.md) and agent docs
+test/       Playwright E2E tests
+scripts/    Start/stop scripts
+db/         SQLite volume mount
 ```
+
+## Status
+
+Market data (simulator, Massive client, SSE) is complete. The rest of the platform is in progress — see `planning/PLAN.md`.
 
 ## License
 
