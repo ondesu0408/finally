@@ -201,6 +201,8 @@ asyncio.sleep(0.5) -> GBMSimulator.step()
 
 ## 9. Planned Changes
 
+> **Status (2026-12-21):** implemented. `GBMSimulator` and `SimulatorDataSource` accept `rng`.
+
 | Change | Why |
 |---|---|
 | Accept an optional `rng: np.random.Generator` and use it for both the normals and the jumps (instead of global `np.random` + `random`) | Deterministic tests with one seed (`np.random.default_rng(42)`) |

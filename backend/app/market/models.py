@@ -6,6 +6,13 @@ import time
 from dataclasses import dataclass, field
 
 
+def _pct(new: float, base: float) -> float:
+    """Percent change from base to new, 4 decimals; 0.0 if base is 0."""
+    if base == 0:
+        return 0.0
+    return round((new - base) / base * 100, 4)
+
+
 @dataclass(frozen=True, slots=True)
 class PriceUpdate:
     """Immutable snapshot of a single ticker's price at a point in time."""
@@ -13,39 +20,35 @@ class PriceUpdate:
     ticker: str
     price: float
     previous_price: float
+    session_open: float  # First price the cache saw for this ticker since backend start
     timestamp: float = field(default_factory=time.time)  # Unix seconds
-    session_open: float | None = None  # First price seen since backend start
 
     @property
     def change(self) -> float:
-        """Absolute price change from previous update."""
+        """Absolute change from the previous update."""
         return round(self.price - self.previous_price, 4)
 
     @property
     def change_percent(self) -> float:
-        """Percentage change from previous update."""
-        if self.previous_price == 0:
-            return 0.0
-        return round((self.price - self.previous_price) / self.previous_price * 100, 4)
-
-    @property
-    def session_change_percent(self) -> float:
-        """Percentage change relative to the session open price."""
-        if not self.session_open:
-            return 0.0
-        return round((self.price - self.session_open) / self.session_open * 100, 4)
+        """Percent change from the previous update."""
+        return _pct(self.price, self.previous_price)
 
     @property
     def direction(self) -> str:
-        """'up', 'down', or 'flat'."""
+        """'up', 'down' or 'flat' relative to the previous update."""
         if self.price > self.previous_price:
             return "up"
-        elif self.price < self.previous_price:
+        if self.price < self.previous_price:
             return "down"
         return "flat"
 
+    @property
+    def session_change_percent(self) -> float:
+        """Percent change since the first price the backend saw for this ticker."""
+        return _pct(self.price, self.session_open)
+
     def to_dict(self) -> dict:
-        """Serialize for JSON / SSE transmission."""
+        """Serialize for JSON / SSE. Keys match PLAN.md §6 exactly."""
         return {
             "ticker": self.ticker,
             "price": self.price,
@@ -54,6 +57,6 @@ class PriceUpdate:
             "change": self.change,
             "change_percent": self.change_percent,
             "direction": self.direction,
-            "session_open": self.session_open if self.session_open is not None else self.price,
+            "session_open": self.session_open,
             "session_change_percent": self.session_change_percent,
         }

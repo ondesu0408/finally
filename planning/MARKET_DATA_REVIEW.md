@@ -302,3 +302,39 @@ Gaps:
 Items 1–3 should be done before the portfolio/chat backend work starts, because trade execution and
 the watchlist API rely on normalized tickers and on newly added tickers being priced immediately.
 The simulator-only path is usable as-is in the meantime.
+
+---
+
+## 7. Resolution (2026-12-21)
+
+All findings above have been addressed. **145 tests pass with 99% coverage** (one defensive
+guard in `simulator.py` is uncovered). `ruff check` and `ruff format --check` are clean, and the
+suite runs warning-free (`-W error`) on Python 3.12.
+
+| Finding | Resolution |
+|---|---|
+| H1 | `snapshot_timestamp()` reads `last_trade.sip_timestamp` (ns → s), else `updated` |
+| H2 | `snapshot_price()` falls back `last_trade.price → min.close → day.close → prev_day.close`, skipping zeros |
+| H3 | A 403 `NOT_AUTHORIZED` switches to `eod` mode: `latest_daily_closes()` walks back up to 5 days, refreshed every `eod_interval` (1h) |
+| M1 | New `app/market/tickers.py` with `normalize_ticker` / `TICKER_PATTERN`, exported from `app.market`. Massive no longer uppercases on its own |
+| M2 | Massive `add_ticker` fetches the new ticker immediately in snapshot mode and uses the in-memory close in EOD mode |
+| M3 | `create_stream_router` builds a new `APIRouter` per call |
+| M4 | Snapshot results for tickers removed mid-request are dropped |
+| M5 | New `tests/market/test_stream.py` covers the generator and the real ASGI route; `stream.py` is now at 100% |
+| L1 | `remove()` bumps `version`. After data has been sent once, an empty cache sends `data: {}` |
+| L2 | `version` is read under the lock |
+| L3 | `SimulatorDataSource.add_ticker` returns early for a tracked ticker |
+| L4 | `rng: np.random.Generator` on `GBMSimulator` / `SimulatorDataSource` drives all randomness. The event draw is vectorized, and the loop sleeps before the first step |
+| L5 | `PriceUpdate.session_open` is now a required field |
+| L6 | Deprecated `event_loop_policy` fixture removed |
+| L7 | `backend/.python-version` pins 3.12 |
+| L8 | `timestamp is None` check; stale TSLA and complexity comments fixed; the poll gets a copy of the ticker list; `CancelledError` is no longer swallowed; 15s `: keep-alive` heartbeat added; `rich` moved to the `dev` extra; a second `start()` raises `RuntimeError` |
+| T1–T8 | Massive tests use real `TickerSnapshot` / `GroupedDailyAgg` models. New tests cover EOD mode, the removal race, add-then-priced, seeded GBM statistics, a real injected step failure, the ≥2% event check and the duplicate add. Timing tests poll for a condition instead of using fixed sleeps |
+| D1 | `MARKET_DATA_SUMMARY.md` and `backend/CLAUDE.md` updated; the design docs' change lists are marked implemented |
+
+End-to-end check on a live `uvicorn` server with the simulator: `retry: 1000`, then full-state
+frames. `add_ticker("PYPL")` was priced before it returned and appeared in the next frame.
+Removing the last ticker produced `data: {}`.
+
+Not yet verified: polling against a real Massive key (design §14.7). The tracked-ticker helpers
+and lifespan wiring (design §13) belong to the app layer and are not part of this package.

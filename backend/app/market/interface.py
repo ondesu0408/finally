@@ -12,6 +12,14 @@ class MarketDataSource(ABC):
     schedule. Downstream code never calls the data source directly for prices —
     it reads from the cache.
 
+    Contract (both implementations):
+      - Tickers passed in are already normalized (app.market.normalize_ticker).
+        Sources do not validate.
+      - start() writes an initial price for every ticker it can before returning,
+        so the first SSE event and the first trade have data.
+      - A failing step/poll is logged and retried next cycle; the task never dies.
+      - remove_ticker() always removes the ticker from the cache.
+
     Lifecycle:
         source = create_market_data_source(cache)
         await source.start(["AAPL", "GOOGL", ...])
@@ -27,7 +35,7 @@ class MarketDataSource(ABC):
         """Begin producing price updates for the given tickers.
 
         Starts a background task that periodically writes to the PriceCache.
-        Must be called exactly once. Calling start() twice is undefined behavior.
+        Call once; a second call raises RuntimeError.
         """
 
     @abstractmethod
@@ -40,17 +48,15 @@ class MarketDataSource(ABC):
 
     @abstractmethod
     async def add_ticker(self, ticker: str) -> None:
-        """Add a ticker to the active set. No-op if already present.
+        """Track a ticker (no-op if already tracked) and price it as soon as possible.
 
-        The next update cycle will include this ticker.
+        The simulator prices it before returning; Massive fetches it immediately
+        (snapshot mode) or uses the in-memory daily close (end-of-day mode).
         """
 
     @abstractmethod
     async def remove_ticker(self, ticker: str) -> None:
-        """Remove a ticker from the active set. No-op if not present.
-
-        Also removes the ticker from the PriceCache.
-        """
+        """Stop tracking a ticker and remove it from the cache (no-op if not tracked)."""
 
     @abstractmethod
     def get_tickers(self) -> list[str]:

@@ -1757,6 +1757,10 @@ Expected: `snapshot {...}` on a paid key, `eod {...}` on a free key, three price
 
 ## 15. Changes vs Current Code
 
+> **Status (2026-12-21):** items 1-10 and 12 are implemented in `backend/app/market/` and its
+> tests (see `MARKET_DATA_REVIEW.md` §7). Item 11 (tracking helpers, lifespan wiring) belongs to
+> the app layer and is still to be built.
+
 Ordered by priority. Items 1-3 are bugs; the rest implement PLAN.md requirements or clean-ups.
 
 | # | Change | File | Why |
