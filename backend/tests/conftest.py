@@ -1,11 +1,5 @@
-"""Pytest configuration and fixtures."""
+"""Pytest configuration and fixtures.
 
-import pytest
-
-
-@pytest.fixture
-def event_loop_policy():
-    """Use the default event loop policy for all async tests."""
-    import asyncio
-
-    return asyncio.DefaultEventLoopPolicy()
+Async tests run under pytest-asyncio's default event loop (asyncio_mode = "auto"
+in pyproject.toml), so no loop fixtures are needed here.
+"""

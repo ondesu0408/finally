@@ -1,20 +1,24 @@
 # Market Data Backend — Summary
 
-**Status:** Complete, tested, reviewed, all issues resolved.
+**Status:** Complete and ready for integration. All findings in `MARKET_DATA_REVIEW.md` are
+resolved (see its §7). 145 tests pass with 99% coverage; ruff is clean.
 
 ## What Was Built
 
-A complete market data subsystem in `backend/app/market/` (8 modules, ~500 lines) providing live price simulation and real market data via a unified interface.
+A complete market data subsystem in `backend/app/market/` (10 modules) providing live price
+simulation and real market data via a unified interface. The code follows
+`MARKET_DATA_DESIGN.md`.
 
 ### Architecture
 
 ```
 MarketDataSource (ABC)
 ├── SimulatorDataSource  →  GBM simulator (default, no API key needed)
-└── MassiveDataSource    →  Polygon.io REST poller (when MASSIVE_API_KEY set)
+└── MassiveDataSource    →  Massive (Polygon.io) REST poller (when MASSIVE_API_KEY set)
+                            snapshot mode (paid keys, 15s) / end-of-day mode (free keys, 1h)
         │
         ▼
-   PriceCache (thread-safe, in-memory)
+   PriceCache (thread-safe, in-memory; latest, previous, session open)
         │
         ├──→ SSE stream endpoint (/api/stream/prices)
         ├──→ Portfolio valuation
@@ -25,49 +29,45 @@ MarketDataSource (ABC)
 
 | File | Purpose |
 |------|---------|
-| `models.py` | `PriceUpdate` — immutable frozen dataclass (ticker, price, previous_price, timestamp, change, direction) |
-| `interface.py` | `MarketDataSource` — abstract base class defining `start/stop/add_ticker/remove_ticker/get_tickers` |
-| `cache.py` | `PriceCache` — thread-safe price store with version counter for SSE change detection |
+| `models.py` | `PriceUpdate`: immutable frozen dataclass (ticker, price, previous_price, session_open, timestamp + derived change, change_percent, direction, session_change_percent) |
+| `interface.py` | `MarketDataSource`: abstract base class defining `start/stop/add_ticker/remove_ticker/get_tickers` and the contract both sources honor |
+| `cache.py` | `PriceCache`: thread-safe price store; rounds to cents, carries `session_open` forward, version counter bumped on update and remove |
+| `tickers.py` | `normalize_ticker()` / `TICKER_PATTERN` (`^[A-Z.]{1,10}$`), used by every API entry point |
 | `seed_prices.py` | Realistic seed prices, per-ticker GBM params (drift/volatility), correlation groups |
-| `simulator.py` | `GBMSimulator` (Geometric Brownian Motion with Cholesky-correlated moves) + `SimulatorDataSource` |
-| `massive_client.py` | `MassiveDataSource` — REST polling client for Polygon.io via the `massive` package |
-| `factory.py` | `create_market_data_source()` — selects simulator or Massive based on `MASSIVE_API_KEY` env var |
-| `stream.py` | `create_stream_router()` — FastAPI SSE endpoint factory using version-based change detection |
+| `simulator.py` | `GBMSimulator` (GBM with Cholesky-correlated moves, injectable `numpy` RNG) + `SimulatorDataSource` |
+| `massive_client.py` | `MassiveDataSource` + pure helpers `snapshot_price`, `snapshot_timestamp`, `latest_daily_closes` |
+| `factory.py` | `create_market_data_source()`: selects simulator or Massive based on `MASSIVE_API_KEY` |
+| `stream.py` | `create_stream_router()` (fresh router per call) + testable `price_events()` generator with 15s keep-alive |
 
 ### Key Design Decisions
 
-- **Strategy pattern** — both data sources implement the same ABC; downstream code is source-agnostic
-- **PriceCache as single point of truth** — producers write, consumers read; no direct coupling
-- **GBM with correlated moves** — Cholesky decomposition of sector-based correlation matrix; tech stocks correlate at 0.6, finance at 0.5, cross-sector at 0.3
-- **Random shock events** — ~0.1% chance per tick per ticker of a 2-5% move for visual drama
-- **SSE over WebSockets** — simpler, one-way push, universal browser support
+- **Strategy pattern**: both data sources implement the same ABC; downstream code is source-agnostic
+- **PriceCache as single point of truth**: producers write, consumers read; no direct coupling
+- **Tickers are normalized at the API boundary** (`normalize_ticker`); sources assume clean input
+- **`add_ticker` prices immediately** in every source/mode, so chat "add then trade" works
+- **GBM with correlated moves**: Cholesky decomposition of a sector-based correlation matrix; tech
+  0.6, finance 0.5, TSLA and cross-sector 0.3 (verified statistically in the tests)
+- **Random shock events**: ~0.1% chance per tick per ticker of a 2-5% move for visual drama
+- **Massive free keys work**: a 403 `NOT_AUTHORIZED` on the snapshot switches to end-of-day closes
+- **SSE over WebSockets**: simpler, one-way push, universal browser support
 
 ## Test Suite
 
-**73 tests, all passing.** 6 test modules in `backend/tests/market/`.
+**145 tests, all passing**, in 8 modules under `backend/tests/market/` (Python 3.12, pinned via
+`backend/.python-version`).
 
-| Module | Tests | Coverage |
-|--------|-------|----------|
-| test_models.py | 11 | models.py: 100% |
-| test_cache.py | 13 | cache.py: 100% |
-| test_simulator.py | 17 | simulator.py: 98% |
-| test_simulator_source.py | 10 | (integration tests) |
-| test_factory.py | 7 | factory.py: 100% |
-| test_massive.py | 13 | massive_client.py: 56% (expected — API methods mocked) |
+| Module | Covers |
+|--------|--------|
+| `test_models.py` | `PriceUpdate` math and the exact SSE `to_dict()` shape |
+| `test_cache.py` | rounding, session open, version on update/remove, concurrent writers |
+| `test_tickers.py` | valid/invalid symbols |
+| `test_simulator.py` | GBM unit tests + seeded statistics (volatility, sector correlations, events) |
+| `test_simulator_source.py` | async lifecycle, immediate pricing, duplicate add, error resilience |
+| `test_massive.py` | real `TickerSnapshot`/`GroupedDailyAgg` models, fallback chain, EOD mode, removal race |
+| `test_stream.py` | SSE frames, change detection, empty state, heartbeat, router factory, real ASGI route |
+| `test_factory.py` | env-var source selection |
 
-Overall coverage: 84%.
-
-## Code Review & Fixes Applied
-
-A comprehensive code review identified 7 issues. All were resolved:
-
-1. **pyproject.toml build config** — added `[tool.hatch.build.targets.wheel] packages = ["app"]`
-2. **Lazy imports removed** — `massive` is a core dependency; imports moved to top level
-3. **SSE return type fixed** — `_generate_events` annotated as `AsyncGenerator[str, None]`
-4. **Public `get_tickers()`** — added to `GBMSimulator` to avoid private attribute access
-5. **Correlation constants cleaned up** — removed unused `DEFAULT_CORR`, consolidated into `CROSS_GROUP_CORR`
-6. **Unused test imports removed** — `pytest`, `math`, `asyncio` cleaned from 4 test files
-7. **Massive test mocks fixed** — `source._client` set in tests, patches target correct names
+Coverage: 99% (one defensive guard in `simulator.py` uncovered).
 
 ## Demo
 
@@ -75,30 +75,38 @@ A Rich terminal demo is available at `backend/market_data_demo.py`:
 
 ```bash
 cd backend
-uv run market_data_demo.py
+uv run --extra dev market_data_demo.py
 ```
 
-Displays a live-updating dashboard with all 10 tickers, sparklines, color-coded direction arrows, and an event log for notable price moves. Runs 60 seconds or until Ctrl+C.
+It shows a live-updating dashboard with all 10 tickers, sparklines, color-coded direction arrows,
+and an event log for notable price moves. It runs for 60 seconds or until Ctrl+C.
 
 ## Usage for Downstream Code
 
 ```python
-from app.market import PriceCache, create_market_data_source
+from app.market import PriceCache, create_market_data_source, create_stream_router, normalize_ticker
 
-# Startup
+# Startup (FastAPI lifespan)
 cache = PriceCache()
 source = create_market_data_source(cache)  # Reads MASSIVE_API_KEY
-await source.start(["AAPL", "GOOGL", "MSFT", ...])
+await source.start(sorted(watchlist_tickers | position_tickers))
+app.include_router(create_stream_router(cache))
+
+# Every route that accepts a ticker
+ticker = normalize_ticker(raw)  # ValueError -> 400 {"detail": "invalid ticker: ..."}
 
 # Read prices
 update = cache.get("AAPL")          # PriceUpdate or None
-price = cache.get_price("AAPL")     # float or None
+price = cache.get_price("AAPL")     # float or None -> 400 "no price available for AAPL"
 all_prices = cache.get_all()        # dict[str, PriceUpdate]
 
-# Dynamic watchlist
-await source.add_ticker("TSLA")
-await source.remove_ticker("GOOGL")
+# Tracked tickers = watchlist ∪ positions (see MARKET_DATA_DESIGN.md §13.3)
+await source.add_ticker("TSLA")     # priced on return
+await source.remove_ticker("GOOGL") # only if neither watched nor held
 
 # Shutdown
 await source.stop()
 ```
+
+Still to build outside the market package (owned by the backend agent): the tracked-ticker
+helpers and lifespan wiring described in `MARKET_DATA_DESIGN.md` §13.

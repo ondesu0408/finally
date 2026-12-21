@@ -403,6 +403,9 @@ prices = {t: u.price for t, u in cache.get_all().items()}   # portfolio valuatio
 
 ## 11. Changes Needed vs Current Code
 
+> **Status (2026-12-21):** items 1-6 are implemented; item 7 (tracked-ticker helpers) is app-layer
+> work still to be built.
+
 | # | Change | Where | Why |
 |---|---|---|---|
 | 1 | **Read `last_trade.sip_timestamp` (ns) instead of `last_trade.timestamp` (ms)** | `massive_client.py` | `LastTrade` has no `timestamp` attribute. Today every real snapshot raises `AttributeError` and is skipped, so no prices ever reach the cache. Unit tests miss it because they use `MagicMock` snapshots, which accept any attribute. Build test snapshots with `TickerSnapshot.from_dict({...})` instead. |
