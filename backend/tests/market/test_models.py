@@ -75,3 +75,20 @@ class TestPriceUpdate:
 
         with pytest.raises(AttributeError):
             update.price = 200.00  # Should raise error
+
+
+class TestSessionFields:
+    def test_session_change_percent(self):
+        u = PriceUpdate(ticker="AAPL", price=105.0, previous_price=104.0,
+                        timestamp=1.0, session_open=100.0)
+        assert u.session_change_percent == 5.0
+
+    def test_session_change_percent_without_open(self):
+        u = PriceUpdate(ticker="AAPL", price=105.0, previous_price=104.0, timestamp=1.0)
+        assert u.session_change_percent == 0.0
+
+    def test_to_dict_includes_session_fields(self):
+        d = PriceUpdate(ticker="AAPL", price=105.0, previous_price=104.0,
+                        timestamp=1.0, session_open=100.0).to_dict()
+        assert d["session_open"] == 100.0
+        assert d["session_change_percent"] == 5.0
