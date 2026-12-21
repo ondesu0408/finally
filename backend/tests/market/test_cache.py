@@ -101,3 +101,25 @@ class TestPriceCache:
         cache = PriceCache()
         update = cache.update("AAPL", 190.12345)
         assert update.price == 190.12
+
+
+class TestSessionOpen:
+    def test_first_update_sets_session_open(self):
+        cache = PriceCache()
+        u = cache.update("AAPL", 190.00)
+        assert u.session_open == 190.00
+        assert u.session_change_percent == 0.0
+
+    def test_session_open_carried_forward(self):
+        cache = PriceCache()
+        cache.update("AAPL", 100.00)
+        cache.update("AAPL", 101.00)
+        u = cache.update("AAPL", 102.00)
+        assert u.session_open == 100.00
+        assert u.session_change_percent == 2.0
+
+    def test_session_open_resets_after_remove(self):
+        cache = PriceCache()
+        cache.update("AAPL", 100.00)
+        cache.remove("AAPL")
+        assert cache.update("AAPL", 120.00).session_open == 120.00
