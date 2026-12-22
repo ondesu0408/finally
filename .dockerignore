@@ -1,0 +1,23 @@
+# Only frontend/ and backend/ enter the build context
+*
+!frontend
+!backend
+
+**/.env*
+**/node_modules
+**/.next
+**/out
+**/coverage
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+**/htmlcov
+**/.claude
+**/.DS_Store
+**/*.db
+**/*.db-*
+**/*.tsbuildinfo
+backend/static
+backend/tests

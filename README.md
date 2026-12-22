@@ -20,12 +20,23 @@ One Docker container on port 8000:
 
 ## Quick Start
 
+Requires Docker.
+
 ```bash
 cp .env.example .env          # add your OPENROUTER_API_KEY
-./scripts/start_mac.sh        # Windows: scripts/start_windows.ps1
-# open http://localhost:8000
+./scripts/start_mac.sh        # macOS/Linux; opens http://localhost:8000
 ./scripts/stop_mac.sh         # data persists in the finally-data volume
 ```
+
+On Windows (PowerShell):
+
+```powershell
+Copy-Item .env.example .env
+powershell -ExecutionPolicy Bypass -File scripts\start_windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts\stop_windows.ps1
+```
+
+The image is built on first start. After changing code, rebuild with `--build` (Windows: `-Build`). To reset all data, stop the app and run `docker volume rm finally-data`.
 
 ## Environment Variables
 
@@ -39,10 +50,17 @@ cp .env.example .env          # add your OPENROUTER_API_KEY
 ## Development
 
 ```bash
-cd backend && uv sync --extra dev && uv run pytest
+cd backend && uv sync --extra dev && uv run uvicorn app.main:app   # API on port 8000
+cd frontend && npm install && npm run dev                          # UI on port 3000, proxies /api
 ```
 
-E2E tests live in `test/` (Playwright, run from the host with `LLM_MOCK=true`).
+Tests:
+
+```bash
+cd backend && uv run pytest
+cd frontend && npm test
+docker build -t finally . && cd test && npm install && npx playwright install && npx playwright test
+```
 
 ## Project Layout
 
@@ -54,10 +72,6 @@ test/       Playwright E2E tests
 scripts/    Start/stop scripts
 db/         SQLite volume mount
 ```
-
-## Status
-
-Market data (simulator, Massive client, SSE) is complete. The rest of the platform is in progress — see `planning/PLAN.md`.
 
 ## License
 

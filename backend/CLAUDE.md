@@ -7,6 +7,15 @@ cd backend
 uv sync --extra dev   # Install all dependencies including test/lint tools (Python 3.12, see .python-version)
 ```
 
+## App Structure
+
+- `app/main.py` — `create_app()` builds the cache, source and routers; the lifespan runs `db.init_db()`, the market source and the 30s snapshot task. Run with `uv run uvicorn app.main:app --timeout-graceful-shutdown 3` (without the timeout, open SSE connections block shutdown).
+- `app/routes/` — thin `create_*_router(cache, source)` factories; `ValueError` from a service becomes a 400.
+- `app/services/` — trading and watchlist rules, shared by routes and `app/chat/`. They run on the event loop, not in threads: that keeps price and balances consistent within a trade.
+- `db/` — synchronous SQLite functions (`import db`).
+- All errors are `{"detail": "<string>"}`; request validation errors are 400.
+- `tests/conftest.py` gives every test a temp `DB_PATH`, and provides `client`, `source` and `cache` with fixed prices of 100.00.
+
 ## Market Data API
 
 The market data subsystem lives in `app/market/`. Use these imports:

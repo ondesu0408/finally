@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+/* Yellow marks the selected ticker, blue draws data, purple submits. */
+@theme {
+  --color-canvas: #0d1117;
+  --color-panel: #131a24;
+  --color-raised: #1c2532;
+  --color-line: #2b3646;
+  --color-ink: #dbe2ec;
+  --color-muted: #8e9bad;
+  --color-accent: #ecad0a;
+  --color-data: #209dd7;
+  --color-action: #753991;
+  --color-action-hover: #8a48a9;
+  --color-up: #35c07a;
+  --color-down: #f4656c;
+  --font-sans: "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
+  --animate-flash-up: flash-up 500ms ease-out;
+  --animate-flash-down: flash-down 500ms ease-out;
+
+  @keyframes flash-up {
+    from { background-color: rgb(53 192 122 / 0.45); }
+    to { background-color: transparent; }
+  }
+  @keyframes flash-down {
+    from { background-color: rgb(244 101 108 / 0.45); }
+    to { background-color: transparent; }
+  }
+}
+
+@layer base {
+  html { color-scheme: dark; }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: 13px;
+    line-height: 1.4;
+    font-stretch: 92%;
+    font-variant-numeric: tabular-nums;
+  }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.55; }
+  :focus-visible { outline: 2px solid var(--color-data); outline-offset: -1px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; }
+}
+
+@layer components {
+  .field {
+    height: 30px;
+    padding-inline: 8px;
+    border: 1px solid var(--color-line);
+    border-radius: 3px;
+    background: var(--color-canvas);
+  }
+  .field::placeholder { color: var(--color-muted); }
+  .submit {
+    height: 30px;
+    padding-inline: 14px;
+    border: 1px solid var(--color-action);
+    border-radius: 3px;
+    background: var(--color-action);
+    color: white;
+    font-weight: 600;
+  }
+  .submit:hover:enabled { background: var(--color-action-hover); }
+}
